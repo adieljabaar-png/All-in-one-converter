@@ -379,6 +379,8 @@ html.light .hub-card:active, html.light .hub-card.is-pressed{
 .range-wrap input[type=range]{width:140px; accent-color:var(--accent)}
 .opt-val{font-size:12.5px; color:var(--muted); min-width:40px; text-align:right; font-variant-numeric:tabular-nums}
 input[type=checkbox].switch{width:38px; height:20px; accent-color:var(--accent); cursor:pointer}
+.opt-row.is-disabled{opacity:.45; pointer-events:none; filter:grayscale(.65); transition:opacity .15s ease}
+.opt-row.is-disabled select,.opt-row.is-disabled input{cursor:not-allowed}
 
 .actions{margin-top:20px; display:flex; gap:10px; align-items:center; flex-wrap:wrap}
 button.primary{
@@ -4274,12 +4276,12 @@ const TOOLS = [
     validateVideoDuration: true,
     options: [
       { key: 'format', label: 'Convert to format', type: 'select', value: 'mp4', options: VIDEO_FORMATS },
-      { key: 'targetMb', label: 'Target file size', type: 'select', value: '0', options: [
-        { value: '0',  label: 'No limit (use Video quality)' },
-        { value: '8',  label: 'Under 8 MB — Discord / Chat' },
-        { value: '16', label: 'Under 16 MB — WhatsApp' },
-        { value: '25', label: 'Under 25 MB — Email / Gmail' },
-        { value: '50', label: 'Under 50 MB — High-res share' }
+      { key: 'targetMb', label: 'Shrink to target file size', hint: 'Choose a preset size to auto-configure quality & resolution', type: 'select', value: '0', options: [
+        { value: '0',  label: 'No limit (custom quality & resolution)' },
+        { value: '8',  label: 'Under 8 MB — Discord / Chat (480p)' },
+        { value: '16', label: 'Under 16 MB — WhatsApp (480p)' },
+        { value: '25', label: 'Under 25 MB — Email / Gmail (720p)' },
+        { value: '50', label: 'Under 50 MB — High-res share (1080p)' }
       ]},
       { key: 'aspect', label: 'Aspect ratio', type: 'select', value: '', options: [
         { value: '',     label: 'Keep original' },
@@ -4962,14 +4964,15 @@ function renderOptions(container, options){
   options.forEach(o => {
     const row = document.createElement('div');
     row.className = 'opt-row';
+    row.dataset.optKey = o.key;
     const label = document.createElement('label');
     label.className = 'opt-label';
     label.textContent = o.label;
-    if (o.hint){
-      const h = document.createElement('span');
-      h.className = 'opt-hint'; h.textContent = o.hint;
-      label.appendChild(h);
-    }
+    const h = document.createElement('span');
+    h.className = 'opt-hint';
+    h.textContent = o.hint || '';
+    if (!o.hint) h.style.display = 'none';
+    label.appendChild(h);
     row.appendChild(label);
 
     let input;
@@ -4994,6 +4997,45 @@ function renderOptions(container, options){
     row.appendChild(input);
     container.appendChild(row);
   });
+
+  const targetEl = container.querySelector('[data-key="targetMb"]');
+  if (targetEl){
+    const syncPresetLocks = () => {
+      const mb = targetEl.value;
+      const isPreset = mb && mb !== '0';
+      const presets = {
+        '8':  { quality: 'compact',  resolution: '480' },
+        '16': { quality: 'compact',  resolution: '480' },
+        '25': { quality: 'balanced', resolution: '720' },
+        '50': { quality: 'balanced', resolution: '1080' }
+      };
+      ['quality', 'resolution'].forEach(key => {
+        const row = container.querySelector(`[data-opt-key="${key}"]`);
+        const sel = container.querySelector(`[data-key="${key}"]`);
+        if (!row || !sel) return;
+        const hintEl = row.querySelector('.opt-hint');
+        if (isPreset){
+          if (presets[mb] && presets[mb][key]) sel.value = presets[mb][key];
+          sel.disabled = true;
+          row.classList.add('is-disabled');
+          if (hintEl){
+            hintEl.textContent = 'Preset automatically to fit target file size';
+            hintEl.style.display = '';
+          }
+        } else {
+          sel.disabled = false;
+          row.classList.remove('is-disabled');
+          const orig = options.find(x => x.key === key);
+          if (hintEl){
+            hintEl.textContent = (orig && orig.hint) || '';
+            hintEl.style.display = (orig && orig.hint) ? '' : 'none';
+          }
+        }
+      });
+    };
+    targetEl.addEventListener('change', syncPresetLocks);
+    syncPresetLocks();
+  }
 }
 
 function collectOptions(container, options){
